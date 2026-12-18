@@ -1,4 +1,6 @@
 from pathlib import Path
+
+import pytest
 from rdflib import Graph, RDF, DCTERMS, Literal, URIRef
 
 from package import disease_gene_association_util
@@ -284,6 +286,45 @@ def test_load_orphanet_gene_associations(mocker, tmp_path):
     }
 
     assert associations == expect_associations
+
+def test_orphanet_product6_symbol_formats(tmp_path):
+    ncbi = tmp_path / "Homo_sapiens.gene_info"
+    ncbi.write_text(ncbi_content)
+    xml = tmp_path / "en_product6.xml"
+    xml.write_text("""\
+<NJDBOR>
+  <DisorderList>
+    <Disorder>
+      <DisorderGeneAssociationList>
+        <DisorderGeneAssociation>
+          <Gene><Smb>NAT1</Smb><SynonymSymbolList><Symbol>A2M</Symbol></SynonymSymbolList></Gene>
+        </DisorderGeneAssociation>
+        <DisorderGeneAssociation><Gene><Symbol>NAT2</Symbol></Gene></DisorderGeneAssociation>
+        <DisorderGeneAssociation><Gene><Smb>NAT2</Smb></Gene></DisorderGeneAssociation>
+      </DisorderGeneAssociationList>
+      <OrphaCode>166024</OrphaCode>
+    </Disorder>
+  </DisorderList>
+</NJDBOR>
+""")
+
+    assert disease_gene_association_util.load_orphanet_gene_associations(ncbi, xml) == {
+        "166024\t9": ["Orphanet"],
+        "166024\t10": ["Orphanet"],
+    }
+
+@pytest.mark.parametrize("gene", ["<Unknown>NAT1</Unknown>", "<Smb>UNMAPPED</Smb>"])
+def test_orphanet_rejects_empty_associations_before_merging_gencc(tmp_path, gene):
+    ncbi = tmp_path / "Homo_sapiens.gene_info"
+    ncbi.write_text(ncbi_content)
+    xml = tmp_path / "en_product6.xml"
+    xml.write_text(
+        f"<DisorderList><Disorder><OrphaCode>166024</OrphaCode>"
+        f"<Gene>{gene}</Gene></Disorder></DisorderList>"
+    )
+
+    with pytest.raises(ValueError, match=r"No Orphanet gene associations.*en_product6\.xml"):
+        disease_gene_association_util.load_orphanet_gene_associations(ncbi, xml)
 
 def test_load_omim_gene_associations(tmp_path):
     mim2gen__medgen_path = (tmp_path / 'mim2gene_medgen.txt').as_posix()

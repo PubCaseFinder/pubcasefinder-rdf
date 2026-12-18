@@ -184,6 +184,22 @@ package.disease_gene_gencc
 package.hp_ja
 ```
 
+### Rebuilding Orphanet and MONDO gene associations
+
+Both steps read `en_product6.xml` and accept `Gene/Smb` (December 2026)
+and the older `Gene/Symbol`. If no Orphanet gene associations map to NCBI
+Gene IDs, the step fails before writing its output. Check the XML and NCBI
+gene inputs before retrying.
+
+After updating the parser, rebuild the image and run both steps with the
+same source files. These commands do not download data or update Virtuoso.
+
+```bash
+docker compose build rdf_create_tools
+docker compose run --rm rdf_create_tools python -m package.disease_gene_ordo
+docker compose run --rm rdf_create_tools python -m package.disease_gene_mondo
+```
+
 ## Validating RDF in Virtuoso
 
 ### Rebuilding Disease-Phenotype Associations

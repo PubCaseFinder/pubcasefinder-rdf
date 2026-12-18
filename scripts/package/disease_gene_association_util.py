@@ -202,22 +202,31 @@ def load_orphanet_gene_associations(
     )
     ncbi_gene_symbol_map = load_ncbi_gene_symbol_map(ncbi_gene_path)
     associations: AssociationMap = {}
+    symbol_count = 0
 
     tree = ET.parse(orphanet_xml_path)
     root = tree.getroot()
     for disorder_list in root.iter("DisorderList"):
         for disorder in disorder_list.iter("Disorder"):
-            orpha_number = disorder.find(".//OrphaCode")
-            if orpha_number is None or orpha_number.text is None:
+            orpha_number = disorder.findtext("OrphaCode", "").strip()
+            if not orpha_number:
                 continue
 
-            for symbol in disorder.findall(".//Symbol"):
-                if symbol.text is None:
+            for gene in disorder.iter("Gene"):
+                # Orphadata renamed Gene/Symbol to Gene/Smb in December 2026.
+                symbol = (gene.findtext("Smb") or gene.findtext("Symbol") or "").strip()
+                if not symbol:
                     continue
-                ncbi_id = ncbi_gene_symbol_map.get(symbol.text)
+                symbol_count += 1
+                ncbi_id = ncbi_gene_symbol_map.get(symbol)
                 if ncbi_id is not None:
-                    add_association(associations, orpha_number.text, ncbi_id, "Orphanet")
+                    add_association(associations, orpha_number, ncbi_id, "Orphanet")
 
+    if not associations:
+        raise ValueError(
+            f"No Orphanet gene associations from {orphanet_xml_path}: "
+            f"read {symbol_count} Gene/Smb or Gene/Symbol values, none matched {ncbi_gene_path}"
+        )
     logger.info("loaded Orphanet gene associations: orphanet_xml=%s associations=%s", orphanet_xml_path, len(associations))
     return associations
 
